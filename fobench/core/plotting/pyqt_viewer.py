@@ -7,6 +7,7 @@ import numpy as np
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtWidgets, QtGui
 from pyqtgraph.dockarea import Dock, DockArea
+from fobench.core.tools import filters, signals
 
 def _busy_cursor(func):
     """Decorator to call methods with pg.BusyCursor."""
@@ -53,6 +54,9 @@ class Viewer(QtWidgets.QMainWindow):
         self._y_state = {"y_vals": np.array(Record.distances, dtype=float),
                          "dy": Record.distances[1]-Record.distances[0]}
 
+        # slider limits of filters already applied to the Record
+        self._filter_state = None
+
         # main data plot
         self.matrix_plot_widget = pg.GraphicsLayoutWidget()
         self.matrix_plot = self.matrix_plot_widget.addPlot()
@@ -69,8 +73,8 @@ class Viewer(QtWidgets.QMainWindow):
 
         # line tool channel selector
         self.y_picker = pg.InfiniteLine(pos=Record.distances[0], angle=0, movable=True,
-                markers=[("^", 0, 16), ("v", 1, 16)], pen=pg.mkPen("k", width=1, style=pg.QtCore.Qt.DashLine),
-                hoverPen=pg.mkPen("k", width=1, style=pg.QtCore.Qt.SolidLine))
+                markers=[("^", 0, 16), ("v", 1, 16)], pen=pg.mkPen("k", width=1, style=pg.QtCore.Qt.PenStyle.DashLine),
+                hoverPen=pg.mkPen("k", width=1, style=pg.QtCore.Qt.PenStyle.SolidLine))
         self.y_picker.setBounds([y_min, y_max])
         self.y_picker.sigDragged.connect(self.on_picker_moved)
         self.matrix_plot.addItem(self.y_picker)
@@ -154,39 +158,45 @@ class Viewer(QtWidgets.QMainWindow):
         self.cbar_spinbox.valueChanged.connect(self.update_colorbar_levels)
         self.dock_3.addWidget(self.cbar_spinbox, row=3, col=0)
 
+        # live filter button
+        self.filter_button = QtWidgets.QPushButton("Filter")
+        self.filter_button.setToolTip("Filtering")
+        self.filter_button.clicked.connect(self.filter_dialog)
+        self.dock_3.addWidget(self.filter_button, row=4, col=0)
+
         # dropdown channel analysis menu
         self.dropdown_ch = QtWidgets.QComboBox()
         self.dropdown_ch.addItems(["Channel Analysis", "Spectrogram", "PSD", "Spectrum"])
         self.dropdown_ch.setToolTip("Basic Signal Analysis Methods")
         self.dropdown_ch.currentIndexChanged.connect(self.on_dropdown_ch_changed)
-        self.dock_3.addWidget(self.dropdown_ch, row=4, col=0)
+        self.dock_3.addWidget(self.dropdown_ch, row=5, col=0)
 
         # dropdown data analysis menu
         self.dropdown_data = QtWidgets.QComboBox()
         self.dropdown_data.addItems(["Data Analysis", "RMSA", "P2PA", "SNR", "fx-Plot", "ACFs"])
         self.dropdown_data.setToolTip("Basic Data Analysis Methods")
         self.dropdown_data.currentIndexChanged.connect(self.on_dropdown_data_changed)
-        self.dock_3.addWidget(self.dropdown_data, row=5, col=0)
+        self.dock_3.addWidget(self.dropdown_data, row=6, col=0)
 
         # dropdown measure tools
         self.dropdown_measure = QtWidgets.QComboBox()
         self.dropdown_measure.addItems(["Measure", "Time-Space", "Velocity"])
         self.dropdown_measure.setToolTip("Measurement Tools")
         self.dropdown_measure.currentIndexChanged.connect(self.on_dropdown_measure_changed)
-        self.dock_3.addWidget(self.dropdown_measure, row=6, col=0)
+        self.dock_3.addWidget(self.dropdown_measure, row=7, col=0)
 
         # link-unlink button
         self.link_button = QtWidgets.QPushButton("Unlink X-Axis")
         self.link_button.setToolTip("Toggle X-axis linking between main and channel plot")
         self.link_button.setCheckable(True)
         self.link_button.clicked.connect(self.on_link_button_clicked)
-        self.dock_3.addWidget(self.link_button, row=7, col=0)
+        self.dock_3.addWidget(self.link_button, row=8, col=0)
 
         # y-axis switch button
         self.y_axis_button = QtWidgets.QPushButton("Channel")
         self.y_axis_button.setToolTip("Switch Y-axis between Optical Distance and Channel Number")
         self.y_axis_button.clicked.connect(self.on_y_axis_button_clicked)
-        self.dock_3.addWidget(self.y_axis_button, row=8, col=0)
+        self.dock_3.addWidget(self.y_axis_button, row=9, col=0)
 
         # make enough space on the left
         self.matrix_plot.getAxis("left").setWidth(70)
@@ -400,6 +410,152 @@ class Viewer(QtWidgets.QMainWindow):
             self.area.addDock(self.dock_acf, "above", self.dock_1)
             self.dock_acf.addWidget(acf_plot_widget)
 
+    def filter_dialog(self) -> None:
+        """Live filter preview of the selected channel, optionally applied to the full ``Record``."""
+        steps = 1000
+        nyq = self.Record.sampling_rate/2
+        f_min = 1/(self.times[-1]-self.times[0])
+        ind = self.selected_channel-self.ch0
+        state = self._filter_state or {"hp": f_min, "lp": nyq, "cm": False}
+
+        def slider_to_freq(pos):
+            return f_min*(nyq/f_min)**(pos/steps)
+
+        def freq_to_slider(freq):
+            return round(steps*np.log(freq/f_min)/np.log(nyq/f_min))
+
+        def slider_moved(slider, spin, pos):
+            """Sets the frequency box to the slider position, slider ends map to the box limits."""
+            spin.blockSignals(True)
+            if pos == slider.minimum(): spin.setValue(spin.minimum())
+            elif pos == slider.maximum(): spin.setValue(spin.maximum())
+            else: spin.setValue(slider_to_freq(pos))
+            spin.blockSignals(False)
+            preview()
+
+        def spin_changed(slider, freq):
+            """Moves the slider to the typed frequency."""
+            slider.blockSignals(True)
+            slider.setValue(freq_to_slider(freq))
+            slider.blockSignals(False)
+            preview()
+
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("Data Filtering")
+        dialog.setFixedWidth(450)
+        layout = QtWidgets.QFormLayout(dialog)
+        layout.setSpacing(10)
+        decimals = max(2, int(np.ceil(-np.log10(f_min)))+2)
+
+        def freq_row(value, slider_range, spin_range):
+            """Adds a label, frequency box and slider row to the dialog."""
+            label, spin = QtWidgets.QLabel(), QtWidgets.QDoubleSpinBox()
+            label.setMinimumWidth(130)
+            spin.setDecimals(decimals)
+            spin.setRange(*spin_range)
+            spin.setSuffix(" Hz")
+            spin.setKeyboardTracking(False)
+            spin.setStepType(QtWidgets.QAbstractSpinBox.StepType.AdaptiveDecimalStepType)
+            spin.setMinimumWidth(110)
+            spin.setValue(value)
+            slider = QtWidgets.QSlider(pg.QtCore.Qt.Orientation.Horizontal)
+            slider.setRange(*slider_range)
+            slider.setValue(freq_to_slider(value))
+            row = QtWidgets.QHBoxLayout()
+            row.addWidget(spin)
+            row.addWidget(slider)
+            layout.addRow(label, row)
+            slider.valueChanged.connect(functools.partial(slider_moved, slider, spin))
+            spin.valueChanged.connect(functools.partial(spin_changed, slider))
+            return label, spin
+
+        status = QtWidgets.QLabel()
+        status.setStyleSheet("color: red")
+        info = QtWidgets.QLabel(f"Filtering is previewed on the selected channel {self.selected_channel}")
+        layout.addRow(info)
+        layout.addRow(status)
+
+        # highpass is off at the left end, lowpass is off at the right end,
+        # filter applied earlier limit slider ranges
+        hp_label, hp_spin = freq_row(state["hp"], (freq_to_slider(state["hp"]), steps-1),
+                                     (state["hp"], slider_to_freq(steps-1)))
+        lp_label, lp_spin = freq_row(state["lp"], (1, freq_to_slider(state["lp"])),
+                                     (slider_to_freq(1), state["lp"]))
+
+        cm_button = QtWidgets.QPushButton("Common Mode Removed" if state["cm"] else "Remove Common Mode")
+        cm_button.setCheckable(True)
+        cm_button.setEnabled(not state["cm"])
+        layout.addRow(cm_button)
+
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        apply_button = buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Ok)
+        discard_button = buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        apply_button.setText("Apply to Record")
+        discard_button.setText("Discard")
+        apply_button.setToolTip("Filters the full Record permanently.")
+        discard_button.setToolTip("Restores original channel data.")
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+
+        def filter_type():
+            """Find the right filter to apply according to set frequencies."""
+            freq_hp, freq_lp = hp_spin.value(), lp_spin.value()
+            hp_on, lp_on = freq_hp > hp_spin.minimum(), freq_lp < lp_spin.maximum()
+            if freq_hp >= freq_lp: return "invalid", None
+            if hp_on and lp_on: return "bandpass", (freq_hp, freq_lp)
+            if hp_on: return "highpass", freq_hp
+            if lp_on: return "lowpass", freq_lp
+            return None, None
+
+        def spin_text(name, spin, limit, off):
+            """Sets the filter state as str next to the frequency box"""
+            if spin.value() != limit: return name
+            return f"{name}: Off" if limit == off else f"{name} (applied)"
+
+        def preview():
+            hp_label.setText(spin_text("Highpass", hp_spin, hp_spin.minimum(), f_min))
+            lp_label.setText(spin_text("Lowpass", lp_spin, lp_spin.maximum(), nyq))
+            f_type, freq = filter_type()
+            if f_type == "invalid":
+                status.setText("⚠️ Highpass must be below lowpass!")
+            elif hp_spin.value() == hp_spin.maximum():
+                status.setText("⚠️ Highpass is very close to Nyquist!")
+            else:
+                status.setText("")
+            apply_button.setEnabled(f_type != "invalid" and (f_type is not None or cm_button.isChecked()))
+            row_data = self.data[:, ind:ind+1]
+            if f_type not in (None, "invalid"):
+                pre = signals.filt_preprocess(row_data, axis=0, order=1, alpha=0.05)
+                row_data = filters.point_filter(f_type=f_type, data=pre, df=self.Record.sampling_rate,
+                                                freq=freq, axis=0)
+            row_data = row_data[:, 0]
+            self.line_curve.setData(x=self.times, y=row_data)
+            self.line_plot.getViewBox().setLimits(yMin=np.nanmin(row_data), yMax=np.nanmax(row_data))
+
+        def apply():
+            """Applies set filter to full ``Record``."""
+            f_type, freq = filter_type()
+            with pg.BusyCursor():
+                QtWidgets.QApplication.processEvents()
+                if cm_button.isChecked():
+                    self.Record.remove_common_mode(mode="median")
+                if f_type is not None:
+                    self.Record.filter(f_type=f_type, freq=freq, alpha=0.05, order=1)
+                self.data = self.Record.data.T if self.Record.__axis__("t") else self.Record.data
+                self.matrix_image.setImage(self.data, autoLevels=False)
+                self.update_colorbar_levels()
+            self._filter_state = {"hp": hp_spin.value(), "lp": lp_spin.value(),
+                                  "cm": state["cm"] or cm_button.isChecked()}
+            dialog.accept()
+
+        cm_button.toggled.connect(preview)
+        buttons.accepted.connect(apply)
+        preview()
+
+        dialog.exec()
+        self.update_plots()
+
     def make_plot_dock(self, title: str, x_label: str, y_label: str,
                        dock_ref: Dock = None) -> tuple[pg.PlotItem, Dock]:
         """Returns dock with plot widget."""
@@ -475,7 +631,7 @@ class Viewer(QtWidgets.QMainWindow):
                           (self.Record.distances[-1] - self.Record.distances[0]) * 0.1],  # height
                          pen=pg.mkPen("k", width=2),
                          handlePen=pg.mkPen("k", width=2),
-                         hoverPen=pg.mkPen("k", width=2, style=pg.QtCore.Qt.DashLine,),
+                         hoverPen=pg.mkPen("k", width=2, style=pg.QtCore.Qt.PenStyle.DashLine,),
                          movable=True, resizable=True, removable=True,
                          maxBounds=pg.QtCore.QRectF(self.times[0],
                                                     self.Record.distances[0],
@@ -524,7 +680,7 @@ class Viewer(QtWidgets.QMainWindow):
         line = pg.LineSegmentROI([[x0, y0], [x1, y1]],
                                  pen=pg.mkPen("k", width=2),
                                  handlePen=pg.mkPen("k", width=2),
-                                 hoverPen=pg.mkPen("k", width=2, style=pg.QtCore.Qt.DashLine),
+                                 hoverPen=pg.mkPen("k", width=2, style=pg.QtCore.Qt.PenStyle.DashLine),
                                  movable=True, removable=True)
         self.matrix_plot.addItem(line)
         label = pg.TextItem(color="k", anchor=(0, 1),
