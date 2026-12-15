@@ -36,7 +36,7 @@ setup(
         'obspy',
         'pyrocko',
         'pyqtgraph',
-        'PyQt5',
+        'PyQt6',
         'tqdm',
         'zarr',
         'xarray',

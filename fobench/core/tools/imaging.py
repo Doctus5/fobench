@@ -7,7 +7,7 @@ from obspy.core import UTCDateTime as UTC
 from obspy.signal.cross_correlation import correlate
 import pyqtgraph as pg
 from pyqtgraph.exporters import ImageExporter
-from PyQt5 import QtCore
+from PyQt6 import QtCore
 from fobench.core.tools.signals import taper_signal
 from fobench.core.plotting import plotting_pyqt as plot_pyqt
 
@@ -146,7 +146,7 @@ class VSG:
             if self.parameters["normalize"] else "Correlation",
             invert_y=True, vmin=vmin, vmax=vmax, show=False)
         plot.addItem(pg.InfiniteLine(pos=0, angle=90,
-                                     pen=pg.mkPen("k", width=2, style=QtCore.Qt.DashLine)))
+                                     pen=pg.mkPen("k", width=2, style=QtCore.Qt.PenStyle.DashLine)))
         if export is not None:
             ImageExporter(plot).export(str(export))
         if show:

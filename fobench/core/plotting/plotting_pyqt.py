@@ -5,7 +5,7 @@ import sys
 import datetime
 from pathlib import Path
 import numpy as np
-from PyQt5 import QtCore
+from PyQt6 import QtCore
 import pyqtgraph as pg
 from pyqtgraph.exporters import ImageExporter
 from pyqtgraph.Qt import QtWidgets, QtGui
@@ -319,7 +319,7 @@ def plot_2d_timeseries(timestamps: np.ndarray, data: np.ndarray, y_ticks: list,
     win, app, plot, y_axis, x_axis = get_layout(size=(1200, 800), win_title=title,
                                                  x_is_time=True)
     plot.setLabel("left", y_label, **{"color": "k", "font-size": "14pt"})
-    plot.setCursor(QtGui.QCursor(QtCore.Qt.CrossCursor))
+    plot.setCursor(QtGui.QCursor(QtCore.Qt.CursorShape.CrossCursor))
     plot.setMouseEnabled(x=True, y=True)
     plot.getViewBox().setMouseMode(pg.ViewBox.RectMode)
     x_min, x_max = timestamps[0], timestamps[-1]
@@ -426,7 +426,7 @@ def plot_2d_distance(distances: np.ndarray, channels: np.ndarray,
     y_min, y_max = y_ticks[0], y_ticks[-1]
     plot.setLabel("left", y_label, **{"color": "k", "font-size": "14pt"})
     plot.setLabel("bottom", x_label, **{"color": "k", "font-size": "14pt"})
-    plot.setCursor(QtGui.QCursor(QtCore.Qt.CrossCursor))
+    plot.setCursor(QtGui.QCursor(QtCore.Qt.CursorShape.CrossCursor))
     plot.setMouseEnabled(x=True, y=True)
     plot.getViewBox().setMouseMode(pg.ViewBox.RectMode)
     if invert_y:
@@ -578,7 +578,7 @@ def get_vminmax_button(bar: pg.ColorBarItem) -> QtWidgets.QPushButton:
         layout.addRow(error_label)
 
         btn_box = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+            QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
         layout.addRow(btn_box)
 
         def apply():
@@ -602,7 +602,7 @@ def get_vminmax_button(bar: pg.ColorBarItem) -> QtWidgets.QPushButton:
 
         btn_box.accepted.connect(dialog.accept)
         btn_box.rejected.connect(on_cancel)
-        dialog.exec_()
+        dialog.exec()
     button.clicked.connect(open_vminmax_dialog)
 
     return button
@@ -689,7 +689,7 @@ def plot_fk(wf_ini: np.ndarray, wf_filt: np.ndarray, wf_fk: np.ndarray,
         plot = win.addPlot(row=row, col=col)
         plot.setTitle(title, color="k", size="14pt")
         plots.append(plot)
-        plot.setCursor(QtGui.QCursor(QtCore.Qt.CrossCursor))
+        plot.setCursor(QtGui.QCursor(QtCore.Qt.CursorShape.CrossCursor))
         plot.setMouseEnabled(x=True, y=True)
         plot.getViewBox().setMouseMode(pg.ViewBox.RectMode)
         plot.setAspectLocked(False)
@@ -780,7 +780,7 @@ def plot_dispersion(frequencies: np.ndarray, velocities: np.ndarray, image: np.n
     win, app, plot, y_axis, x_axis = get_layout(size=(1200, 800), win_title=title)
     plot.setLabel("left", "Phase Velocity [m/s]", **{"color": "k", "font-size": "14pt"})
     plot.setLabel("bottom", "Frequency [Hz]", **{"color": "k", "font-size": "14pt"})
-    plot.setCursor(QtGui.QCursor(QtCore.Qt.CrossCursor))
+    plot.setCursor(QtGui.QCursor(QtCore.Qt.CursorShape.CrossCursor))
     plot.setMouseEnabled(x=True, y=True)
     plot.getViewBox().setMouseMode(pg.ViewBox.RectMode)
 
