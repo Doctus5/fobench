@@ -33,7 +33,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgl1
+          sudo apt-get install -y --no-install-recommends libgl1 libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3
 
       - name: Install Python dependencies
         run: |
@@ -41,6 +41,8 @@ jobs:
           pip install -e .
 
       - name: Build docs
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
           sphinx-multiversion docs/source docs/build/html
           echo '<meta http-equiv="refresh" content="0; url=main/index.html">' > docs/build/html/index.html
