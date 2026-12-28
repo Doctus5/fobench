@@ -133,6 +133,7 @@ class Record:
             "data": data,
             "units": units,
             "conv_factor": None,
+            "file_size": None,
         }
         instance._initialize("das")
         return instance

@@ -611,27 +611,17 @@ def clean_metadata(Record) -> dict:
 
 	"""
 
-	attrs = {"fiber": Record.fiber,
-			"company": Record.company,
-			"format": Record.format,
-			"units": Record.units,
-			"sampling_rate": Record.sampling_rate,
-			"o_sampling_rate": Record.o_sampling_rate,
-			"dt": Record.dt,
-			"spatial_interval": Record.spatial_interval,
-			"gauge_length": Record.gauge_length,
-			"channel_offset": Record.channel_offset,
-			"start_time": Record.start_time.isoformat(),
+	keys = ["fiber", "company", "format", "units", "sampling_rate", "o_sampling_rate", "dt",
+			"spatial_interval", "gauge_length", "channel_offset", "start_time", "end_time",
+			"time_length", "n_channels", "conv_factor", "sensing"]
+	attrs = {key: vars(Record)[key] for key in keys}
+	attrs.update({"start_time": Record.start_time.isoformat(),
 			"end_time": Record.end_time.isoformat(),
-			"time_length": Record.time_length,
-			"n_channels": Record.n_channels,
-			"conv_factor": Record.conv_factor,
-			"sensing": Record.sensing,
 			# "basefile": getattr(Record, "__basefile__", None),
 			"source_files": getattr(Record, "__filepath__", None),
 			# "processing": Record.processing,
 			# "properties": Record.properties
-   			}
+			})
 
 	return attrs
 
