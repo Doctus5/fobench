@@ -534,7 +534,7 @@ def read_data(filepath: str = None, company: str = None, range_ch: int|list|np.n
             spatial_interval = float(properties["SpatialResolution[m]"][0])
             time_length = end_time - start_time
             gauge_length = float(properties["GaugeLength"][0])
-            channel_offset = int(properties["OffsetLength"])
+            channel_offset = int(properties["OffsetLength"][0])
             units = "counts"
             conv_factor = None # conversion factor if given explicitly
 

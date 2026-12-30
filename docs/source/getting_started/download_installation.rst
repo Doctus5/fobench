@@ -5,7 +5,7 @@ We will use Conda to create a virtual environment to safely manage the dependenc
 
 .. code-block:: bash
 
-   conda create --name fobench_env python=3.11
+   conda create --name fobench_env python=3.13
    conda activate fobench_env
 
 

@@ -1,6 +1,6 @@
 pages:
   stage: deploy
-  image: python:3.11
+  image: python:3.13
   variables:
     GIT_DEPTH: 0
   script:

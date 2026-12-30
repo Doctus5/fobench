@@ -54,7 +54,7 @@ We will use Conda to create a virtual environment to safely manage the dependenc
 You can create a minimal environment for FoBench with the following command:
 
 ```bash
-conda create --name fobench_env python=3.11
+conda create --name fobench_env python=3.13
 ```
 
 Once created, activate the environment:
